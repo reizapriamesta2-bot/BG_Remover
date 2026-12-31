@@ -1,7 +1,7 @@
 {
   "name": "desktop-bg-remover",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Offline-first desktop image editor and AI background remover built with Tauri v2, Rust, ONNX Runtime, and React.",
   "type": "module",
   "scripts": {

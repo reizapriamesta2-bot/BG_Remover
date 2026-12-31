@@ -1,6 +1,6 @@
 [package]
 name = "desktop-bg-remover"
-version = "1.0.0"
+version = "1.1.0"
 description = "Offline-first desktop image editor and AI background remover"
 authors = ["Contributors"]
 edition = "2021"

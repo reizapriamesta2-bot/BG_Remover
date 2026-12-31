@@ -59,7 +59,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build Tauri app & publish draft release
+      - name: Build Tauri app & publish release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -67,6 +67,6 @@ jobs:
           tagName: v__VERSION__
           releaseName: "BG Remover Studio v__VERSION__"
           releaseBody: "Unduh installer sesuai sistem operasi Anda pada bagian Assets di bawah. Aplikasi mendukung Mode Tanpa AI (0 MB), AI Lokal ONNX (unduh otomatis saat first launch), dan Google Gemini API Key (BYOK)."
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

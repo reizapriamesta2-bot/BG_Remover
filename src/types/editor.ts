@@ -6,7 +6,7 @@ export type BackgroundType = 'transparent' | 'solid' | 'gradient' | 'image';
 
 export type OutputFormat = 'png' | 'webp' | 'jpg';
 
-export type ActiveTool = 'select' | 'pan' | 'erase' | 'restore' | 'crop';
+export type ActiveTool = 'select' | 'pan' | 'erase' | 'restore' | 'wand' | 'crop';
 
 export type AppTab = 'editor' | 'batch' | 'guide';
 
@@ -15,6 +15,7 @@ export interface ClassicCvOptions {
   targetColor?: string;
   tolerance: number;
   softness: number;
+  erodePx: number;
 }
 
 export interface AiProviderConfig {
@@ -30,6 +31,7 @@ export interface ApiKeyTestResult {
   modelName: string;
   message: string;
   latencyMs: number;
+  availableModels?: string[];
 }
 
 export interface CropRect {

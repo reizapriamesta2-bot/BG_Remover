@@ -6,13 +6,29 @@ Seluruh pemrosesan gambar dijalankan 100% di komputer pengguna — tanpa unggah 
 
 ---
 
+## Download Installer (Siap Pakai)
+
+Tidak perlu install Node.js, Rust, atau melakukan *build* sendiri. Unduh versi terbaru langsung dari halaman **GitHub Releases**:
+
+- **Link Download Terbaru:** [`https://github.com/<username>/<repo-name>/releases/latest`](https://github.com/<username>/<repo-name>/releases/latest) *(ganti `<username>/<repo-name>` dengan URL repository GitHub Anda)*
+
+| Sistem Operasi | Berkas Installer | Keterangan |
+| :--- | :--- | :--- |
+| **Windows 10 / 11** | `*-setup.exe` / `*.msi` | Disarankan pilih `*-setup.exe` (NSIS) |
+| **macOS (Apple Silicon & Intel)** | `*.dmg` | Pilih `aarch64` (M1–M4) atau `x64` (Intel) |
+| **Linux** | `*.AppImage` / `*.deb` | `AppImage` portabel atau paket `.deb` untuk Ubuntu/Debian |
+
+> **Catatan Pemula:** Setelah terpasang, aplikasi **langsung siap dipakai** dengan **Mode Tanpa AI (0 MB)** tanpa *download* model atau API key. Pada Windows, jika muncul peringatan SmartScreen karena installer *open-source* belum bertanda tangan sertifikat berbayar, klik **More info → Run anyway**.
+
+---
+
 ## Fitur Utama
 
 - **4 Pilihan Engine Hapus Latar Belakang (Non-Destruktif):**
   - **Tanpa AI — Classic CV (0 MB, Instan, Offline)** — Murni Rust tanpa *download* model dan tanpa API key. Mendukung **Auto Border Flood Fill** (*Magic Wand* untuk foto produk latar putih/polos) dan **Chroma Key** (*green screen* / warna solid termasuk lubang dalam objek) lengkap dengan kontrol *Tolerance* & *Softness*.
   - **AI Lokal — Fast Mode (`U²-Netp`, ~4,4 MB)** — Cepat di CPU standar, cocok untuk foto produk, ikon, dan *batch processing* 100% offline.
   - **AI Lokal — High Quality (`RMBG-1.4`, ~168 MB)** — Presisi tinggi untuk potret manusia, helaian rambut, kaca transparan, dan latar kompleks 100% offline.
-  - **Cloud AI — Google Gemini API (BYOK)** — Opsional bagi pengguna yang memiliki API Key **Google AI Studio** (`gemini-2.5-flash`). Menggunakan *native segmentation mask* non-destruktif sehingga piksel asli subjek tidak berubah, mendukung **Prompt Target Objek** (mis. *"hanya botol kanan"*). Key dimasukkan langsung oleh pengguna (tidak ditanam di kode/Git).
+  - **Cloud AI — Google Gemini API (BYOK)** — Opsional bagi pengguna yang memiliki API Key **Google AI Studio** (`gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.5-flash-lite`, dll.). Menggunakan *native segmentation mask* non-destruktif sehingga piksel asli subjek tidak berubah, mendukung **Prompt Target Objek** (mis. *"hanya botol kanan"*). Key dimasukkan langsung oleh pengguna (tidak ditanam di kode/Git).
 - **Tab Interaktif "Panduan & AI" (Ramah Pemula)** — Berisi *Live Diagnostic Card*, bantuan interaktif pilih mode (*"Saya bingung pilih mode mana?"*), tutorial lengkap penggunaan **Tanpa AI**, kamus mini istilah awam, form & tes koneksi Gemini API Key, import model `.onnx` manual, serta tombol buka folder model.
 - **Interactive Canvas & Touch-Up Manual** — Pratinjau perbandingan *before/after* (*split slider*), *zoom/pan* halus, serta kuas manual **Erase** & **Restore** non-destruktif pada *alpha mask* dengan riwayat *undo/redo*.
 - **Proxy Preview untuk Gambar 4K+** — Kanvas interaktif menggunakan skala *proxy* agar sapuan kuas tetap responsif 60 FPS, lalu perubahan *mask* diterapkan ke resolusi penuh asli saat ekspor.
@@ -173,6 +189,17 @@ Berkas hasil *build* akan tersedia di `src-tauri/target/release/bundle/`:
 - **Windows:** `.msi` dan `.exe` (NSIS)
 - **macOS:** `.dmg` dan `.app`
 - **Linux:** `.AppImage` dan `.deb`
+
+### Rilis Otomatis via GitHub Actions
+
+Repository ini dilengkapi workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) yang otomatis membangun installer untuk **Windows**, **macOS (Apple Silicon & Intel)**, dan **Linux** lalu langsung mempublikasikannya otomatis ke **GitHub Releases** (`releaseDraft: false`):
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Anda juga dapat menjalankannya secara manual dari tab **Actions → Release Installers → Run workflow** di GitHub.
 
 ### Opsi Akselerasi GPU CUDA (Linux)
 

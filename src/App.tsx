@@ -17,6 +17,7 @@ import {
   MousePointer2,
   Paintbrush,
   Sun,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
@@ -174,6 +175,7 @@ export function App() {
       else if (key === 'h') setActiveTool('pan');
       else if (key === 'e' && activeJob?.maskTempPath) setActiveTool('erase');
       else if (key === 'r' && activeJob?.maskTempPath) setActiveTool('restore');
+      else if (key === 'w' && activeJob?.maskTempPath) setActiveTool('wand');
       else if (key === 'c' && activeJob) setActiveTool('crop');
       else if (key === 'b' && activeJob?.maskTempPath) setShowSplitView(!showSplitView);
       else if (key === '[') setBrushSize(brushSize - 4);
@@ -305,6 +307,13 @@ export function App() {
       label: 'Restore Mask',
       shortcut: 'R',
       icon: <Paintbrush className="h-4 w-4" />,
+      disabled: !hasMask,
+    },
+    {
+      id: 'wand',
+      label: 'Magic Wand Erase (Hapus Sisa Warna)',
+      shortcut: 'W',
+      icon: <Wand2 className="h-4 w-4" />,
       disabled: !hasMask,
     },
     {

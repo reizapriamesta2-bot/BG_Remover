@@ -13,6 +13,7 @@ import {
   HelpCircle,
   KeyRound,
   Loader2,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -26,6 +27,7 @@ import {
   getAiConfig,
   importLocalModel,
   isTauriRuntime,
+  listGeminiModels,
   openModelsFolder,
   saveGeminiConfig,
   testGeminiConnection,
@@ -116,9 +118,13 @@ const GLOSSARY = [
   },
 ];
 
-const MODEL_PRESETS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-pro',
+const MODEL_PRESETS: { id: string; tag: string }[] = [
+  { id: 'gemini-3.8-flash', tag: 'Terbaru' },
+  { id: 'gemini-3.7-flash', tag: 'Flash' },
+  { id: 'gemini-3.6-flash', tag: 'Flash' },
+  { id: 'gemini-3.5-flash', tag: 'Flash' },
+  { id: 'gemini-3.5-flash-lite', tag: 'Rekomendasi' },
+  { id: 'gemini-3.5-pro', tag: 'Pro' },
 ];
 
 export const AiGuidePage: React.FC = () => {
@@ -137,12 +143,14 @@ export const AiGuidePage: React.FC = () => {
   const [selectedScenario, setSelectedScenario] = useState<ScenarioId>('solid');
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showKey, setShowKey] = useState(false);
-  const [geminiModel, setGeminiModel] = useState(aiConfig?.geminiModel || 'gemini-2.5-flash');
+  const [geminiModel, setGeminiModel] = useState(aiConfig?.geminiModel || 'gemini-3.5-flash-lite');
   const [targetPrompt, setTargetPrompt] = useState(
     aiConfig?.geminiTargetPrompt || 'the main foreground subject'
   );
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [testResult, setTestResult] = useState<ApiKeyTestResult | null>(null);
 
   useEffect(() => {
@@ -151,6 +159,22 @@ export const AiGuidePage: React.FC = () => {
       setTargetPrompt(aiConfig.geminiTargetPrompt);
     }
   }, [aiConfig]);
+
+  // Auto-load active models from the user's Google AI Studio account when a key is saved.
+  useEffect(() => {
+    if (!isDesktop || !aiConfig?.hasGeminiKey) return;
+    let cancelled = false;
+    listGeminiModels(null)
+      .then((list) => {
+        if (!cancelled && list.length > 0) {
+          setAvailableModels(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isDesktop, aiConfig?.hasGeminiKey]);
 
   const activeScenario = SCENARIOS.find((s) => s.id === selectedScenario) ?? SCENARIOS[0];
 
@@ -169,7 +193,7 @@ export const AiGuidePage: React.FC = () => {
     try {
       const updated = await saveGeminiConfig({
         apiKey: apiKeyInput.trim() ? apiKeyInput.trim() : null,
-        model: geminiModel.trim() || 'gemini-2.5-flash',
+        model: geminiModel.trim() || 'gemini-3.5-flash-lite',
         targetPrompt: targetPrompt.trim() || 'the main foreground subject',
       });
       setAiConfig(updated);
@@ -192,14 +216,41 @@ export const AiGuidePage: React.FC = () => {
     try {
       const result = await testGeminiConnection({
         apiKey: apiKeyInput.trim() ? apiKeyInput.trim() : null,
-        model: geminiModel.trim() || 'gemini-2.5-flash',
+        model: geminiModel.trim() || 'gemini-3.5-flash-lite',
       });
       setTestResult(result);
+      if (result.availableModels && result.availableModels.length > 0) {
+        setAvailableModels(result.availableModels);
+      }
       pushToast(result.ok ? 'success' : 'error', result.message);
     } catch (err) {
       pushToast('error', `Gagal menguji koneksi: ${String(err)}`);
     } finally {
       setTesting(false);
+    }
+  };
+
+  const handleLoadGeminiModels = async () => {
+    if (!isDesktop) {
+      pushToast('warning', 'Muat daftar model memerlukan aplikasi Desktop Tauri.');
+      return;
+    }
+    setLoadingModels(true);
+    try {
+      const list = await listGeminiModels(apiKeyInput.trim() ? apiKeyInput.trim() : null);
+      setAvailableModels(list);
+      if (list.length > 0) {
+        if (!list.includes(geminiModel.trim())) {
+          setGeminiModel(list[0]);
+        }
+        pushToast('success', `Ditemukan ${list.length} model aktif untuk API Key Anda.`);
+      } else {
+        pushToast('warning', 'Tidak ada model generateContent yang ditemukan untuk API Key ini.');
+      }
+    } catch (err) {
+      pushToast('error', `Gagal memuat daftar model: ${String(err)}`);
+    } finally {
+      setLoadingModels(false);
     }
   };
 
@@ -475,21 +526,22 @@ export const AiGuidePage: React.FC = () => {
             </div>
             <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
               <div className="font-semibold text-slate-800 dark:text-slate-100">
-                Resep Green Screen
+                Resep Sprite Sheet / Green Screen
               </div>
               <p className="mt-1 text-slate-500 dark:text-slate-400">
-                Chroma Key · Warna <strong>Hijau (#00FF00)</strong> · Tolerance <code>30</code> ·
-                Softness <code>25</code>.
+                <strong>Chroma Key</strong> · Warna <strong>Pink (#FF00FF)</strong> /{' '}
+                <strong>Hijau (#00FF00)</strong> · Tolerance <code>25</code> · Softness{' '}
+                <code>0–10</code> · Kikis Tepi <code>1px</code> (bersih sampai lubang busur/pedang).
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
               <div className="font-semibold text-slate-800 dark:text-slate-100">
-                Merapikan Sisa Pinggir
+                Hapus Sisa Lubang / Pinggir
               </div>
               <p className="mt-1 text-slate-500 dark:text-slate-400">
-                Tekan <code>B</code> untuk cek Before/After, <code>E</code> untuk kuas hapus manual,{' '}
-                <code>R</code> untuk memulihkan bagian yang terhapus, dan <code>Ctrl+Z</code> untuk
-                Undo.
+                Tekan <code>W</code> (<strong>Magic Wand</strong> → pilih <em>Semua Warna Sama</em>)
+                lalu klik sisa warna 1x. Bisa dipakai setelah AI maupun Tanpa AI! Tekan{' '}
+                <code>E</code>/<code>R</code> untuk kuas &amp; <code>Ctrl+Z</code> Undo.
               </p>
             </div>
           </div>
@@ -551,9 +603,24 @@ export const AiGuidePage: React.FC = () => {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block space-y-1">
-                  <span className="font-medium text-slate-700 dark:text-slate-200">
-                    Model Gemini
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">
+                      Model Gemini
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleLoadGeminiModels}
+                      disabled={loadingModels}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-violet-600 hover:text-violet-500 disabled:opacity-50 dark:text-violet-400"
+                    >
+                      {loadingModels ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      Muat Model Aktif
+                    </button>
+                  </div>
                   <input
                     list="gemini-model-presets"
                     value={geminiModel}
@@ -561,7 +628,10 @@ export const AiGuidePage: React.FC = () => {
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950"
                   />
                   <datalist id="gemini-model-presets">
-                    {MODEL_PRESETS.map((m) => (
+                    {(availableModels.length > 0
+                      ? availableModels
+                      : MODEL_PRESETS.map((p) => p.id)
+                    ).map((m) => (
                       <option key={m} value={m} />
                     ))}
                   </datalist>
@@ -610,6 +680,63 @@ export const AiGuidePage: React.FC = () => {
                     Hapus Key
                   </button>
                 )}
+              </div>
+
+              {geminiModel.trim() === 'gemini-2.5-flash' && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                  <strong>Catatan:</strong> <code>gemini-2.5-flash</code> sudah tidak tersedia untuk
+                  API Key baru di AI Studio. Klik salah satu model terbaru di bawah lalu klik{' '}
+                  <strong>Simpan Pengaturan</strong>.
+                </div>
+              )}
+
+              {/* Always-visible quick model picker (live account models when loaded, else newest AI Studio presets) */}
+              <div className="space-y-1.5 rounded-xl border border-violet-500/25 bg-violet-500/5 p-3">
+                <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  {availableModels.length > 0
+                    ? 'Model aktif di akun Google AI Studio Anda (klik untuk pilih, lalu Simpan):'
+                    : 'Model terbaru Google AI Studio (klik untuk pilih, atau tekan "Muat Model Aktif"):'}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableModels.length > 0
+                    ? availableModels.slice(0, 10).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setGeminiModel(m)}
+                          className={`rounded-lg border px-2.5 py-1 font-mono text-[10px] transition ${
+                            geminiModel === m
+                              ? 'border-violet-500 bg-violet-600 font-semibold text-white'
+                              : 'border-slate-300 bg-white text-slate-700 hover:border-violet-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))
+                    : MODEL_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setGeminiModel(preset.id)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10px] transition ${
+                            geminiModel === preset.id
+                              ? 'border-violet-500 bg-violet-600 font-semibold text-white'
+                              : 'border-slate-300 bg-white text-slate-700 hover:border-violet-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                          }`}
+                        >
+                          <span>{preset.id}</span>
+                          <span
+                            className={`rounded px-1 text-[9px] font-sans ${
+                              geminiModel === preset.id
+                                ? 'bg-white/20 text-white'
+                                : 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
+                            }`}
+                          >
+                            {preset.tag}
+                          </span>
+                        </button>
+                      ))}
+                </div>
               </div>
 
               {testResult && (

@@ -112,6 +112,8 @@ pub struct ClassicCvOptions {
     pub target_color: Option<String>,
     pub tolerance: f32,
     pub softness: f32,
+    #[serde(default)]
+    pub erode_px: u8,
 }
 
 impl Default for ClassicCvOptions {
@@ -121,6 +123,7 @@ impl Default for ClassicCvOptions {
             target_color: None,
             tolerance: 24.0,
             softness: 18.0,
+            erode_px: 0,
         }
     }
 }
@@ -142,6 +145,8 @@ pub struct ApiKeyTestResult {
     pub model_name: String,
     pub message: String,
     pub latency_ms: u64,
+    #[serde(default)]
+    pub available_models: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

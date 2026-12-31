@@ -6,8 +6,8 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::ai::gemini::{
-    mask_api_key, sanitize_model_id, test_gemini_api_key, DEFAULT_GEMINI_MODEL,
-    DEFAULT_GEMINI_PROMPT,
+    list_available_gemini_models, mask_api_key, sanitize_model_id, test_gemini_api_key,
+    DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_PROMPT,
 };
 use crate::ai::session::AiState;
 use crate::commands::{compute_sha256, models_dir};
@@ -141,6 +141,21 @@ pub async fn test_gemini_connection(
         .unwrap_or(&stored.gemini_model);
 
     test_gemini_api_key(key_to_test, model_to_test).await
+}
+
+#[tauri::command]
+pub async fn list_gemini_models(
+    app: AppHandle,
+    api_key: Option<String>,
+) -> Result<Vec<String>, String> {
+    let stored = load_stored_config(&app).unwrap_or_default();
+    let key = api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| stored.gemini_api_key.as_deref().map(str::trim))
+        .unwrap_or("");
+    list_available_gemini_models(key).await
 }
 
 #[tauri::command]

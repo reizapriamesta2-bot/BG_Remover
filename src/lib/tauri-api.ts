@@ -97,6 +97,12 @@ export function testGeminiConnection(params: {
   });
 }
 
+export function listGeminiModels(apiKey?: string | null): Promise<string[]> {
+  return safeInvoke<string[]>('list_gemini_models', {
+    apiKey: apiKey ?? null,
+  });
+}
+
 export function importLocalModel(
   profile: 'fast' | 'high_quality'
 ): Promise<ModelStatus | null> {

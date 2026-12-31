@@ -75,6 +75,9 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
     const activeTool = useEditorStore((s) => s.activeTool);
     const brushSize = useEditorStore((s) => s.brushSize);
     const brushHardness = useEditorStore((s) => s.brushHardness);
+    const wandTolerance = useEditorStore((s) => s.wandTolerance);
+    const wandContiguous = useEditorStore((s) => s.wandContiguous);
+    const wandTrimPx = useEditorStore((s) => s.wandTrimPx);
     const showSplitView = useEditorStore((s) => s.showSplitView);
     const showMaskOverlay = useEditorStore((s) => s.showMaskOverlay);
     const zoom = useEditorStore((s) => s.zoom);
@@ -639,6 +642,139 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
       [brushSize, paintDab, render, zoom]
     );
 
+    // Interactive Magic Wand Erase on click (works after Local AI, Gemini AI, or Classic CV)
+    const applyMagicWandErase = useCallback(
+      (imgX: number, imgY: number) => {
+        const srcCanvas = srcCanvasRef.current;
+        const mCanvas = maskCanvasRef.current;
+        if (!srcCanvas || !mCanvas) return;
+
+        const w = srcCanvas.width;
+        const h = srcCanvas.height;
+        const sx = Math.floor(imgX);
+        const sy = Math.floor(imgY);
+        if (sx < 0 || sy < 0 || sx >= w || sy >= h) return;
+
+        const sCtx = srcCanvas.getContext('2d');
+        const mCtx = mCanvas.getContext('2d');
+        if (!sCtx || !mCtx) return;
+
+        const srcData = sCtx.getImageData(0, 0, w, h).data;
+        const maskImg = mCtx.getImageData(0, 0, w, h);
+        const mData = maskImg.data;
+
+        const seedOffset = (sy * w + sx) * 4;
+        const tr = srcData[seedOffset];
+        const tg = srcData[seedOffset + 1];
+        const tb = srcData[seedOffset + 2];
+
+        const colorDist0To100 = (r: number, g: number, b: number) => {
+          const dr = r - tr;
+          const dg = g - tg;
+          const db = b - tb;
+          return Math.sqrt(2 * dr * dr + 4 * dg * dg + 3 * db * db) / 7.6485;
+        };
+
+        const tol = Math.max(1, wandTolerance);
+        const total = w * h;
+        let erasedCount = 0;
+
+        if (wandContiguous) {
+          const visited = new Uint8Array(total);
+          const queue = new Int32Array(total);
+          let head = 0;
+          let tail = 0;
+
+          const startIdx = sy * w + sx;
+          visited[startIdx] = 1;
+          queue[tail++] = startIdx;
+
+          while (head < tail) {
+            const idx = queue[head++];
+            const off = idx * 4;
+            if (mData[off + 3] > 0) {
+              mData[off + 3] = 0;
+              erasedCount++;
+            }
+
+            const cx = idx % w;
+            const cy = (idx - cx) / w;
+
+            const tryPush = (nx: number, ny: number) => {
+              const nIdx = ny * w + nx;
+              if (visited[nIdx]) return;
+              const nOff = nIdx * 4;
+              if (colorDist0To100(srcData[nOff], srcData[nOff + 1], srcData[nOff + 2]) <= tol) {
+                visited[nIdx] = 1;
+                queue[tail++] = nIdx;
+              }
+            };
+
+            if (cx > 0) tryPush(cx - 1, cy);
+            if (cx + 1 < w) tryPush(cx + 1, cy);
+            if (cy > 0) tryPush(cx, cy - 1);
+            if (cy + 1 < h) tryPush(cx, cy + 1);
+          }
+        } else {
+          for (let i = 0; i < total; i++) {
+            const off = i * 4;
+            if (
+              mData[off + 3] > 0 &&
+              colorDist0To100(srcData[off], srcData[off + 1], srcData[off + 2]) <= tol
+            ) {
+              mData[off + 3] = 0;
+              erasedCount++;
+            }
+          }
+        }
+
+        // Optional morphological erosion passes to trim lingering pink/green fringe
+        const passes = Math.min(2, Math.max(0, wandTrimPx));
+        if (passes > 0 && erasedCount > 0) {
+          let cur = new Uint8Array(total);
+          for (let i = 0; i < total; i++) cur[i] = mData[i * 4 + 3];
+          let nxt = new Uint8Array(total);
+
+          for (let p = 0; p < passes; p++) {
+            for (let y = 0; y < h; y++) {
+              for (let x = 0; x < w; x++) {
+                let minA = 255;
+                for (let dy = -1; dy <= 1; dy++) {
+                  const ny = y + dy;
+                  if (ny < 0 || ny >= h) continue;
+                  const row = ny * w;
+                  for (let dx = -1; dx <= 1; dx++) {
+                    const nx = x + dx;
+                    if (nx < 0 || nx >= w) continue;
+                    const v = cur[row + nx];
+                    if (v < minA) minA = v;
+                  }
+                }
+                nxt[y * w + x] = minA;
+              }
+            }
+            const tmp = cur;
+            cur = nxt;
+            nxt = tmp;
+          }
+          for (let i = 0; i < total; i++) mData[i * 4 + 3] = cur[i];
+        }
+
+        if (erasedCount > 0) {
+          mCtx.putImageData(maskImg, 0, 0);
+          pushMaskSnapshot(new ImageData(new Uint8ClampedArray(mData), w, h));
+          render();
+          pushToast(
+            'info',
+            wandContiguous
+              ? `Area warna dibersihkan (${erasedCount.toLocaleString()} px). Tekan Ctrl+Z untuk Undo.`
+              : `Seluruh warna serupa dibersihkan (${erasedCount.toLocaleString()} px). Tekan Ctrl+Z untuk Undo.`
+          );
+        }
+      },
+      [wandContiguous, wandTolerance, wandTrimPx, pushMaskSnapshot, render, pushToast]
+    );
+
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       if (!activeJob) return;
 
@@ -661,6 +797,13 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
           y: Math.max(0, Math.min(workSize.h, pt.y)),
         };
         e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // Magic Wand Erase click
+      if (activeTool === 'wand' && activeJob.maskTempPath) {
+        const pt = screenToImage(e.clientX, e.clientY);
+        if (pt) applyMagicWandErase(pt.x, pt.y);
         return;
       }
 
@@ -782,7 +925,7 @@ export const EditorCanvas = React.forwardRef<EditorCanvasHandle, EditorCanvasPro
     const cursorClass =
       activeTool === 'pan' || spaceDown
         ? 'cursor-grab active:cursor-grabbing'
-        : activeTool === 'crop'
+        : activeTool === 'crop' || activeTool === 'wand'
           ? 'cursor-crosshair'
           : showBrushCursor
             ? 'cursor-none'

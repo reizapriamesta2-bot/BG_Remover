@@ -21,6 +21,7 @@ import {
   formatBytes,
   importLocalModel,
   openModelsFolder,
+  saveGeminiConfig,
 } from '../../lib/tauri-api';
 import { useEditorStore } from '../../store/useEditorStore';
 import type { ClassicCvMode, ModelProfile } from '../../types/editor';
@@ -59,11 +60,21 @@ const PROFILE_META: Record<
   },
 };
 
+const GEMINI_QUICK_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-pro',
+];
+
 const COLOR_PRESETS = [
-  { label: 'Auto', value: undefined as string | undefined, swatch: 'conic-gradient(#f8fafc, #94a3b8, #f8fafc)' },
-  { label: 'Putih', value: '#FFFFFF', swatch: '#FFFFFF' },
-  { label: 'Hijau', value: '#00FF00', swatch: '#00FF00' },
-  { label: 'Biru', value: '#0000FF', swatch: '#0000FF' },
+  { label: 'Auto', value: undefined as string | undefined, swatch: 'conic-gradient(#f8fafc, #94a3b8, #f8fafc)', preferChroma: false },
+  { label: 'Putih', value: '#FFFFFF', swatch: '#FFFFFF', preferChroma: false },
+  { label: 'Pink', value: '#FF00FF', swatch: '#FF00FF', preferChroma: true },
+  { label: 'Hijau', value: '#00FF00', swatch: '#00FF00', preferChroma: true },
+  { label: 'Biru', value: '#0000FF', swatch: '#0000FF', preferChroma: true },
 ];
 
 export const ModelSelector: React.FC<ModelSelectorProps> = ({ onRemoveBackground }) => {
@@ -72,12 +83,28 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ onRemoveBackground
   const classicCvOptions = useEditorStore((s) => s.classicCvOptions);
   const setClassicCvOptions = useEditorStore((s) => s.setClassicCvOptions);
   const aiConfig = useEditorStore((s) => s.aiConfig);
+  const setAiConfig = useEditorStore((s) => s.setAiConfig);
   const geminiPromptOverride = useEditorStore((s) => s.geminiPromptOverride);
   const setGeminiPromptOverride = useEditorStore((s) => s.setGeminiPromptOverride);
   const models = useEditorStore((s) => s.models);
   const activeJob = useEditorStore((s) => s.activeJob);
   const setModelManagerOpen = useEditorStore((s) => s.setModelManagerOpen);
   const setActiveTab = useEditorStore((s) => s.setActiveTab);
+  const pushToast = useEditorStore((s) => s.pushToast);
+
+  const handleQuickGeminiModel = async (nextModel: string) => {
+    try {
+      const updated = await saveGeminiConfig({
+        apiKey: null,
+        model: nextModel,
+        targetPrompt: aiConfig?.geminiTargetPrompt || 'the main foreground subject',
+      });
+      setAiConfig(updated);
+      pushToast('info', `Model Gemini diganti ke ${updated.geminiModel}`);
+    } catch (err) {
+      pushToast('error', `Gagal mengganti model Gemini: ${String(err)}`);
+    }
+  };
 
   const isProfileReady = (profile: ModelProfile) => {
     if (profile === 'classic_cv') return true;
@@ -182,7 +209,12 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ onRemoveBackground
                   <button
                     key={preset.label}
                     type="button"
-                    onClick={() => setClassicCvOptions({ targetColor: preset.value })}
+                    onClick={() =>
+                      setClassicCvOptions({
+                        targetColor: preset.value,
+                        ...(preset.preferChroma ? { mode: 'chroma_key' } : {}),
+                      })
+                    }
                     className={`flex h-6 flex-1 items-center justify-center rounded-md border text-[9px] font-semibold transition ${
                       active
                         ? 'border-sky-500 ring-1 ring-sky-500/60'
@@ -231,6 +263,20 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ onRemoveBackground
             <span className="w-6 text-right font-mono">{classicCvOptions.softness}</span>
           </label>
 
+          <label className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+            <span>Kikis Tepi</span>
+            <input
+              type="range"
+              min={0}
+              max={3}
+              step={1}
+              value={classicCvOptions.erodePx}
+              onChange={(e) => setClassicCvOptions({ erodePx: Number(e.target.value) })}
+              className="flex-1"
+            />
+            <span className="w-6 text-right font-mono">{classicCvOptions.erodePx}px</span>
+          </label>
+
           <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
             {classicCvOptions.mode === 'flood_fill'
               ? 'Menghapus warna latar dari pinggir saja (warna serupa di dalam produk tetap aman).'
@@ -256,6 +302,25 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ onRemoveBackground
               Atur Key
             </button>
           </div>
+          <label className="block space-y-1 text-[11px]">
+            <span className="text-slate-500 dark:text-slate-400">Model AI Studio</span>
+            <select
+              value={aiConfig?.geminiModel || 'gemini-3.5-flash-lite'}
+              onChange={(e) => void handleQuickGeminiModel(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-[11px] text-slate-800 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            >
+              {Array.from(
+                new Set([
+                  ...(aiConfig?.geminiModel ? [aiConfig.geminiModel] : []),
+                  ...GEMINI_QUICK_MODELS,
+                ])
+              ).map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="block space-y-1 text-[11px]">
             <span className="text-slate-500 dark:text-slate-400">Target Objek (Opsional)</span>
             <input

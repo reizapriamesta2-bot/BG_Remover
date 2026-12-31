@@ -36,6 +36,7 @@ const DEFAULT_CLASSIC_CV: ClassicCvOptions = {
   targetColor: undefined,
   tolerance: 24,
   softness: 18,
+  erodePx: 0,
 };
 
 interface EditorState {
@@ -64,6 +65,9 @@ interface EditorState {
   activeTool: ActiveTool;
   brushSize: number;
   brushHardness: number;
+  wandTolerance: number;
+  wandContiguous: boolean;
+  wandTrimPx: number;
   showSplitView: boolean;
   showMaskOverlay: boolean;
   zoom: number;
@@ -108,6 +112,9 @@ interface EditorState {
   setActiveTool: (tool: ActiveTool) => void;
   setBrushSize: (size: number) => void;
   setBrushHardness: (hardness: number) => void;
+  setWandTolerance: (tolerance: number) => void;
+  setWandContiguous: (contiguous: boolean) => void;
+  setWandTrimPx: (trimPx: number) => void;
   setShowSplitView: (show: boolean) => void;
   setShowMaskOverlay: (show: boolean) => void;
   setZoom: (zoom: number) => void;
@@ -158,6 +165,9 @@ export const useEditorStore = create<EditorState>((set) => ({
   activeTool: 'select',
   brushSize: 32,
   brushHardness: 80,
+  wandTolerance: 28,
+  wandContiguous: true,
+  wandTrimPx: 0,
   showSplitView: false,
   showMaskOverlay: false,
   zoom: 1,
@@ -247,6 +257,10 @@ export const useEditorStore = create<EditorState>((set) => ({
   setBrushSize: (brushSize) => set({ brushSize: Math.max(4, Math.min(180, brushSize)) }),
   setBrushHardness: (brushHardness) =>
     set({ brushHardness: Math.max(0, Math.min(100, brushHardness)) }),
+  setWandTolerance: (wandTolerance) =>
+    set({ wandTolerance: Math.max(0, Math.min(80, wandTolerance)) }),
+  setWandContiguous: (wandContiguous) => set({ wandContiguous }),
+  setWandTrimPx: (wandTrimPx) => set({ wandTrimPx: Math.max(0, Math.min(2, wandTrimPx)) }),
   setShowSplitView: (showSplitView) => set({ showSplitView }),
   setShowMaskOverlay: (showMaskOverlay) => set({ showMaskOverlay }),
   setZoom: (zoom) => set({ zoom: Math.max(0.1, Math.min(8, zoom)) }),

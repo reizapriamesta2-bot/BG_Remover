@@ -69,8 +69,56 @@ pub fn sample_border_color(rgb: &RgbImage) -> [f32; 3] {
     [median(&mut rs), median(&mut gs), median(&mut bs)]
 }
 
+/// Morphological 3x3 erosion repeated `radius` times (0..=3) to trim color fringe / halo edges.
+pub fn erode_mask(mask: &GrayImage, radius: u8) -> GrayImage {
+    let passes = radius.min(3);
+    if passes == 0 {
+        return mask.clone();
+    }
+
+    let (w, h) = mask.dimensions();
+    if w == 0 || h == 0 {
+        return mask.clone();
+    }
+
+    let mut current = mask.as_raw().clone();
+    let mut next = vec![0u8; current.len()];
+    let wi = w as isize;
+    let hi = h as isize;
+
+    for _ in 0..passes {
+        for y in 0..hi {
+            for x in 0..wi {
+                let mut min_val = 255u8;
+                for dy in -1..=1 {
+                    let ny = y + dy;
+                    if ny < 0 || ny >= hi {
+                        continue;
+                    }
+                    let row = (ny as usize) * (w as usize);
+                    for dx in -1..=1 {
+                        let nx = x + dx;
+                        if nx < 0 || nx >= wi {
+                            continue;
+                        }
+                        let v = current[row + nx as usize];
+                        if v < min_val {
+                            min_val = v;
+                        }
+                    }
+                }
+                next[(y as usize) * (w as usize) + (x as usize)] = min_val;
+            }
+        }
+        std::mem::swap(&mut current, &mut next);
+    }
+
+    GrayImage::from_raw(w, h, current).expect("eroded mask buffer matches dimensions")
+}
+
 /// Pure-Rust, zero-download background removal returning a non-destructive grayscale alpha mask.
-/// Supports `FloodFill` (auto border magic wand) and `ChromaKey` (global color thresholding).
+/// Supports `FloodFill` (auto border magic wand), `ChromaKey` (global color thresholding), and
+/// optional morphological edge erosion (`erode_px`) to remove pink/green compression fringe.
 pub fn remove_background_classic(img: &DynamicImage, opts: &ClassicCvOptions) -> GrayImage {
     let rgb = img.to_rgb8();
     let (w, h) = rgb.dimensions();
@@ -93,7 +141,7 @@ pub fn remove_background_classic(img: &DynamicImage, opts: &ClassicCvOptions) ->
     let total = (w as usize) * (h as usize);
     let raw = rgb.as_raw();
 
-    match opts.mode {
+    let raw_mask = match opts.mode {
         ClassicCvMode::ChromaKey => {
             let mut mask = vec![255u8; total];
             for i in 0..total {
@@ -113,21 +161,22 @@ pub fn remove_background_classic(img: &DynamicImage, opts: &ClassicCvOptions) ->
             let mut visited = vec![false; total];
             let mut queue: VecDeque<(u32, u32)> = VecDeque::new();
 
-            let try_seed = |x: u32, y: u32, visited: &mut [bool], queue: &mut VecDeque<(u32, u32)>| {
-                let idx = (y as usize) * (w as usize) + (x as usize);
-                if visited[idx] {
-                    return;
-                }
-                let px = [
-                    raw[idx * 3] as f32,
-                    raw[idx * 3 + 1] as f32,
-                    raw[idx * 3 + 2] as f32,
-                ];
-                if color_distance_0_100(px, target) <= outer_thresh {
-                    visited[idx] = true;
-                    queue.push_back((x, y));
-                }
-            };
+            let try_seed =
+                |x: u32, y: u32, visited: &mut [bool], queue: &mut VecDeque<(u32, u32)>| {
+                    let idx = (y as usize) * (w as usize) + (x as usize);
+                    if visited[idx] {
+                        return;
+                    }
+                    let px = [
+                        raw[idx * 3] as f32,
+                        raw[idx * 3 + 1] as f32,
+                        raw[idx * 3 + 2] as f32,
+                    ];
+                    if color_distance_0_100(px, target) <= outer_thresh {
+                        visited[idx] = true;
+                        queue.push_back((x, y));
+                    }
+                };
 
             for x in 0..w {
                 try_seed(x, 0, &mut visited, &mut queue);
@@ -157,7 +206,6 @@ pub fn remove_background_classic(img: &DynamicImage, opts: &ClassicCvOptions) ->
                 } else if soft_margin > 0.001 && d <= outer_thresh {
                     let t = ((d - hard_thresh) / soft_margin).clamp(0.0, 1.0);
                     mask[idx] = (t * 255.0).round() as u8;
-                    // Stop propagation past mid-ramp so edge feathering does not leak into the object.
                     t < 0.65
                 } else {
                     false
@@ -191,13 +239,15 @@ pub fn remove_background_classic(img: &DynamicImage, opts: &ClassicCvOptions) ->
 
             GrayImage::from_raw(w, h, mask).expect("mask buffer matches image dimensions")
         }
-    }
+    };
+
+    erode_mask(&raw_mask, opts.erode_px)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::Rgb;
+    use image::{Luma, Rgb};
 
     fn make_ring_image() -> DynamicImage {
         // White background, black square frame (subject), white enclosed center.
@@ -221,13 +271,11 @@ mod tests {
             target_color: None,
             tolerance: 15.0,
             softness: 0.0,
+            erode_px: 0,
         };
         let mask = remove_background_classic(&img, &opts);
-        // Outer white corner removed
         assert_eq!(mask.get_pixel(0, 0)[0], 0);
-        // Black subject kept
         assert_eq!(mask.get_pixel(5, 5)[0], 255);
-        // Enclosed white center preserved by flood fill
         assert_eq!(mask.get_pixel(10, 10)[0], 255);
     }
 
@@ -239,17 +287,16 @@ mod tests {
             target_color: Some("#FFFFFF".to_string()),
             tolerance: 15.0,
             softness: 0.0,
+            erode_px: 0,
         };
         let mask = remove_background_classic(&img, &opts);
         assert_eq!(mask.get_pixel(0, 0)[0], 0);
         assert_eq!(mask.get_pixel(5, 5)[0], 255);
-        // Enclosed white center IS removed by global chroma key
         assert_eq!(mask.get_pixel(10, 10)[0], 0);
     }
 
     #[test]
     fn softness_produces_intermediate_alpha() {
-        // Pure green background, mid-green transition pixel, red subject.
         let mut rgb = RgbImage::from_pixel(10, 10, Rgb([0, 255, 0]));
         rgb.put_pixel(5, 5, Rgb([255, 0, 0]));
         rgb.put_pixel(4, 5, Rgb([60, 200, 40]));
@@ -258,11 +305,28 @@ mod tests {
             target_color: Some("#00FF00".to_string()),
             tolerance: 10.0,
             softness: 60.0,
+            erode_px: 0,
         };
         let mask = remove_background_classic(&DynamicImage::ImageRgb8(rgb), &opts);
         assert_eq!(mask.get_pixel(0, 0)[0], 0);
         assert_eq!(mask.get_pixel(5, 5)[0], 255);
         let mid = mask.get_pixel(4, 5)[0];
         assert!(mid > 0 && mid < 255, "expected intermediate alpha, got {mid}");
+    }
+
+    #[test]
+    fn erode_mask_trims_outer_pixel_ring() {
+        let mut mask = GrayImage::from_pixel(10, 10, Luma([0]));
+        for y in 2..8 {
+            for x in 2..8 {
+                mask.put_pixel(x, y, Luma([255]));
+            }
+        }
+        let eroded = erode_mask(&mask, 1);
+        // Outer edge of the 6x6 block becomes 0
+        assert_eq!(eroded.get_pixel(2, 5)[0], 0);
+        assert_eq!(eroded.get_pixel(7, 5)[0], 0);
+        // Interior stays 255
+        assert_eq!(eroded.get_pixel(5, 5)[0], 255);
     }
 }

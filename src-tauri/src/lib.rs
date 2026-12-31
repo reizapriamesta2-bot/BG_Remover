@@ -6,8 +6,8 @@ use tauri::RunEvent;
 
 use ai::session::AiState;
 use commands::ai_config::{
-    clear_gemini_api_key, get_ai_config, import_local_model, open_models_folder,
-    save_gemini_config, test_gemini_connection,
+    clear_gemini_api_key, get_ai_config, import_local_model, list_gemini_models,
+    open_models_folder, save_gemini_config, test_gemini_connection,
 };
 use commands::batch::{cancel_batch, run_batch_remove_bg, BatchState};
 use commands::cleanup_all_temp_masks;
@@ -37,6 +37,7 @@ pub fn run() {
             save_gemini_config,
             clear_gemini_api_key,
             test_gemini_connection,
+            list_gemini_models,
             import_local_model,
             open_models_folder,
             remove_background,
